@@ -94,6 +94,7 @@ $script:uiShuffle       = $null
 $script:uiSubfolders    = $null
 $script:uiNotify        = $null
 $script:uiAutostart     = $null
+$script:uiLockScreen    = $null
 
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -150,6 +151,7 @@ function Get-DefaultConfig {
         IncludeSubfolders = $false
         ShowNotifications = $false
         Autostart         = $false
+        LockScreen        = $false
     }
 }
 
@@ -189,6 +191,7 @@ function Read-Config {
                             'IncludeSubfolders' { $config[$key] = [bool]$value }
                             'ShowNotifications' { $config[$key] = [bool]$value }
                             'Autostart'         { $config[$key] = [bool]$value }
+                            'LockScreen'        { $config[$key] = [bool]$value }
                         }
                     }
                 }
@@ -432,6 +435,76 @@ function Set-Wallpaper {
     }
 }
 
+function Wait-WinRtOperation {
+    param(
+        [Parameter(Mandatory)]$Operation,
+        [Parameter(Mandatory)][Type]$ResultType
+    )
+
+    $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsTask' -and
+        $_.GetParameters().Count -eq 1 -and
+        $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+    })[0]
+
+    if ($null -eq $asTaskGeneric) {
+        throw 'Die Windows-Runtime-Hilfsmethode für asynchrone Vorgänge wurde nicht gefunden.'
+    }
+
+    $task = $asTaskGeneric.MakeGenericMethod($ResultType).Invoke($null, @($Operation))
+    return $task.GetAwaiter().GetResult()
+}
+
+function Wait-WinRtAction {
+    param([Parameter(Mandatory)]$Action)
+
+    $asTaskAction = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsTask' -and
+        $_.GetParameters().Count -eq 1 -and
+        -not $_.IsGenericMethod
+    })[0]
+
+    if ($null -eq $asTaskAction) {
+        throw 'Die Windows-Runtime-Hilfsmethode für asynchrone Aktionen wurde nicht gefunden.'
+    }
+
+    $task = $asTaskAction.Invoke($null, @($Action))
+    $task.GetAwaiter().GetResult()
+}
+
+function Set-LockScreen {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Die Bilddatei `"$Path`" existiert nicht."
+    }
+
+    # Die Windows-API wird laut Microsoft nicht aus 32-Bit-Konsolenprozessen
+    # auf 64-Bit-Systemen unterstützt.
+    if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+        throw 'Der Sperrbildschirm kann nur aus der 64-Bit-PowerShell geändert werden.'
+    }
+
+    # Windows erkennt das Bild am Dateinamen. Eine eindeutig benannte Kopie
+    # verhindert, dass bei erneutem Setzen das alte Bild im Cache bleibt.
+    $extension = [System.IO.Path]::GetExtension($Path)
+    $tempPath = Join-Path ([System.IO.Path]::GetTempPath()) ('HintergrundBildWechsler_' + [guid]::NewGuid().ToString('N') + $extension)
+
+    Copy-Item -LiteralPath $Path -Destination $tempPath -Force
+
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        [Windows.System.UserProfile.LockScreen, Windows.System.UserProfile, ContentType = WindowsRuntime] | Out-Null
+        [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
+
+        $storageFile = Wait-WinRtOperation -Operation ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tempPath)) -ResultType ([Windows.Storage.StorageFile])
+        Wait-WinRtAction -Action ([Windows.System.UserProfile.LockScreen]::SetImageFileAsync($storageFile))
+    }
+    finally {
+        Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Update-TrayText {
     if ($null -eq $script:Notify) { return }
 
@@ -479,6 +552,18 @@ function Update-Wallpaper {
 
         if ($script:Config.ShowNotifications -or $Manual) {
             Show-Balloon 'Hintergrundbild gewechselt' $file.Name
+        }
+
+        if ($script:Config.LockScreen) {
+            try {
+                Set-LockScreen -Path $file.FullName
+                Write-Log "Sperrbildschirm gesetzt: $($file.FullName)"
+            }
+            catch {
+                $lockMessage = "Der Sperrbildschirm konnte nicht geändert werden: $($_.Exception.Message)"
+                Write-Log $lockMessage
+                Show-Balloon 'Sperrbildschirm' $lockMessage ([System.Windows.Forms.ToolTipIcon]::Warning)
+            }
         }
     }
     catch {
@@ -529,6 +614,7 @@ function Apply-Settings {
     $oldFolder = $script:Config.Folder
     $oldIncludeSubfolders = [bool]$script:Config.IncludeSubfolders
     $oldShuffle = [bool]$script:Config.Shuffle
+    $oldLockScreen = [bool]$script:Config.LockScreen
     $script:Config = $NewConfig
 
     Ensure-WallpaperFolder
@@ -556,6 +642,19 @@ function Apply-Settings {
     if ($oldFolder -ne $script:Config.Folder) {
         Update-Wallpaper
     }
+    elseif (-not $oldLockScreen -and [bool]$script:Config.LockScreen -and
+            $script:LastWallpaper -and (Test-Path -LiteralPath $script:LastWallpaper -PathType Leaf)) {
+        # Beim erstmaligen Aktivieren sofort das zuletzt gesetzte Bild übernehmen.
+        try {
+            Set-LockScreen -Path $script:LastWallpaper
+            Write-Log "Sperrbildschirm gesetzt: $($script:LastWallpaper)"
+        }
+        catch {
+            $message = "Der Sperrbildschirm konnte nicht geändert werden: $($_.Exception.Message)"
+            Write-Log $message
+            Show-Balloon 'Sperrbildschirm' $message ([System.Windows.Forms.ToolTipIcon]::Warning)
+        }
+    }
 }
 
 function Show-SettingsDialog {
@@ -570,7 +669,7 @@ function Show-SettingsDialog {
 
     try {
         $form.Text = "$($script:AppTitle) – Einstellungen"
-        $form.ClientSize = New-Object System.Drawing.Size(560, 378)
+        $form.ClientSize = New-Object System.Drawing.Size(560, 400)
         $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
         $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
         $form.MaximizeBox = $false
@@ -660,25 +759,31 @@ function Show-SettingsDialog {
         $script:uiAutostart.Checked = Test-Autostart
         $form.Controls.Add($script:uiAutostart)
 
+        $script:uiLockScreen = New-Object System.Windows.Forms.CheckBox
+        $script:uiLockScreen.Text = 'Sperrbildschirm ebenfalls ändern'
+        $script:uiLockScreen.SetBounds(20, 270, 350, 22)
+        $script:uiLockScreen.Checked = [bool]$script:Config.LockScreen
+        $form.Controls.Add($script:uiLockScreen)
+
         $labelHint = New-Object System.Windows.Forms.Label
         $labelHint.Text = 'Unterstützte Formate: JPG, PNG und BMP. Änderungen werden nach dem Speichern übernommen.'
-        $labelHint.SetBounds(20, 275, 520, 40)
+        $labelHint.SetBounds(20, 300, 520, 40)
         $labelHint.ForeColor = [System.Drawing.Color]::DimGray
         $form.Controls.Add($labelHint)
 
         $buttonOpenFolder = New-Object System.Windows.Forms.Button
         $buttonOpenFolder.Text = 'Ordner öffnen'
-        $buttonOpenFolder.SetBounds(20, 328, 110, 30)
+        $buttonOpenFolder.SetBounds(20, 350, 110, 30)
         $form.Controls.Add($buttonOpenFolder)
 
         $buttonSave = New-Object System.Windows.Forms.Button
         $buttonSave.Text = 'Speichern'
-        $buttonSave.SetBounds(350, 328, 100, 30)
+        $buttonSave.SetBounds(350, 350, 100, 30)
         $form.Controls.Add($buttonSave)
 
         $buttonCancel = New-Object System.Windows.Forms.Button
         $buttonCancel.Text = 'Abbrechen'
-        $buttonCancel.SetBounds(458, 328, 82, 30)
+        $buttonCancel.SetBounds(458, 350, 82, 30)
         $buttonCancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
         $form.Controls.Add($buttonCancel)
 
@@ -794,6 +899,7 @@ function Show-SettingsDialog {
                 IncludeSubfolders = [bool]$script:uiSubfolders.Checked
                 ShowNotifications = [bool]$script:uiNotify.Checked
                 Autostart         = [bool]$script:uiAutostart.Checked
+                LockScreen        = [bool]$script:uiLockScreen.Checked
             }
 
             $script:SettingsForm.DialogResult = [System.Windows.Forms.DialogResult]::OK

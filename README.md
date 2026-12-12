@@ -31,6 +31,7 @@ Intervall.
 | **Darstellung** | Wie das Bild auf den Bildschirm passt: Füllen, Anpassen, Strecken, Zentriert, Kacheln oder über alle Monitore. |
 | **Zufällige Reihenfolge** | Ist die Option aus, werden die Bilder alphabetisch der Reihe nach angezeigt. Ist sie an, kommt jedes Bild in zufälliger Reihenfolge genau einmal pro Durchlauf; erst danach beginnt ein neuer Durchlauf. Das zuletzt gezeigte Bild wird am Anfang eines Durchlaufs nicht direkt wiederholt. Neue Bilder werden noch in den laufenden Durchlauf aufgenommen, gelöschte Dateien übersprungen. |
 | **Unterordner einbeziehen** | Durchsucht auch Unterordner des Bildordners. |
+| **Sperrbildschirm ebenfalls ändern** | Setzt beim Wechsel zusätzlich den Sperrbildschirm des angemeldeten Benutzers. Benötigt keine Adminrechte und gilt nur für das aktuelle Benutzerkonto. |
 | **Benachrichtigung** | Zeigt beim Wechsel einen kurzen Hinweis am Tray-Symbol. Standardmäßig aus. |
 | **Automatisch mit Windows starten** | Legt eine Verknüpfung im Windows-Autostartordner an. |
 
@@ -78,8 +79,17 @@ Verknüpfung über `shell:startup` gelöscht werden.
   hilft es, den Programmordner als Ausnahme hinzuzufügen.
 - Beim Start mit leerem Bilderordner erscheint ein kurzer Hinweis am
   Tray-Symbol.
-- Das Programm ändert nur das **Desktop-Hintergrundbild**, nicht den
-  Sperrbildschirm.
+- Das Programm ändert standardmäßig nur das **Desktop-Hintergrundbild**. Mit
+  der Option *Sperrbildschirm ebenfalls ändern* wird zusätzlich der
+  Sperrbildschirm des angemeldeten Benutzers gesetzt. Die Änderung ist erst
+  beim nächsten Sperren sichtbar; auf verwalteten Geräten können Richtlinien
+  sie überschreiben. Für den Sperrbildschirm sind JPG und PNG am
+  zuverlässigsten. Beim Deaktivieren bleibt das zuletzt gesetzte
+  Sperrbildschirmbild stehen.
+- Die Sperrbildschirm-Funktion benötigt die 64-Bit-PowerShell. Die
+  mitgelieferten Startdateien verwenden normalerweise automatisch die
+  64-Bit-Version. Schlägt das Setzen des Sperrbildschirms fehl, bleibt der
+  Desktop-Wechsel davon unberührt; Details stehen in `wechsler.log`.
 - Es darf nur eine Instanz gleichzeitig laufen. Ein zweiter Start wird
   stillschweigend beendet; die Einstellungen erreicht man über das Tray-Symbol.
 - Bei sehr großen Bildordnern wird nur beim Wechsel neu eingelesen, nicht
