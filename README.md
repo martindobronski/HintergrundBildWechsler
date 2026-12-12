@@ -87,9 +87,11 @@ Verknüpfung über `shell:startup` gelöscht werden.
   zuverlässigsten. Beim Deaktivieren bleibt das zuletzt gesetzte
   Sperrbildschirmbild stehen.
 - Die Sperrbildschirm-Funktion benötigt die 64-Bit-PowerShell. Die
-  mitgelieferten Startdateien verwenden normalerweise automatisch die
-  64-Bit-Version. Schlägt das Setzen des Sperrbildschirms fehl, bleibt der
-  Desktop-Wechsel davon unberührt; Details stehen in `wechsler.log`.
+  Startdateien wählen automatisch die native PowerShell-Version. Wird das
+  Skript dennoch in einer 32-Bit-PowerShell gestartet, startet es sich
+  einmalig in der 64-Bit-Version neu. Schlägt das Setzen des Sperrbildschirms
+  fehl, bleibt der Desktop-Wechsel davon unberührt; Details stehen in
+  `wechsler.log`.
 - Es darf nur eine Instanz gleichzeitig laufen. Ein zweiter Start wird
   stillschweigend beendet; die Einstellungen erreicht man über das Tray-Symbol.
 - Bei sehr großen Bildordnern wird nur beim Wechsel neu eingelesen, nicht

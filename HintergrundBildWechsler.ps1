@@ -19,6 +19,34 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Windows unterstützt die Sperrbildschirm-API nicht aus 32-Bit-Prozessen.
+# Auf 64-Bit-Windows wird das Skript daher einmalig in der nativen
+# PowerShell-Version neu gestartet.
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    $nativePowerShell = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+
+    $currentScriptPath = $PSCommandPath
+    if ([string]::IsNullOrEmpty($currentScriptPath)) { $currentScriptPath = $MyInvocation.MyCommand.Path }
+
+    if ((Test-Path -LiteralPath $nativePowerShell) -and -not [string]::IsNullOrEmpty($currentScriptPath)) {
+        $arguments = '-NoProfile -Sta -ExecutionPolicy Bypass'
+        if ([Environment]::CommandLine -match '(?i)-WindowStyle\s+Hidden') {
+            $arguments += ' -WindowStyle Hidden'
+        }
+        $arguments += (' -File "{0}"' -f $currentScriptPath)
+
+        try {
+            Start-Process -FilePath $nativePowerShell -ArgumentList $arguments
+            return
+        }
+        catch {
+            # Neustart nicht möglich: Das Programm läuft im 32-Bit-Prozess
+            # weiter. Der Desktop-Wechsel funktioniert, nur der
+            # Sperrbildschirm meldet dann einen Fehler.
+        }
+    }
+}
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -1007,7 +1035,8 @@ try {
     $script:StartupTimer.Start()
 
     $script:Context = New-Object System.Windows.Forms.ApplicationContext
-    Write-Log 'Programm gestartet.'
+    $bitness = if ([Environment]::Is64BitProcess) { '64' } else { '32' }
+    Write-Log "Programm gestartet (PowerShell $($PSVersionTable.PSVersion), $bitness-Bit)."
 
     [System.Windows.Forms.Application]::Run($script:Context)
 }

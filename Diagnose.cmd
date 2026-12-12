@@ -1,4 +1,8 @@
 @echo off
 cd /d "%~dp0"
-powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass -File "%~dp0HintergrundBildWechsler.ps1"
+setlocal
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if defined PROCESSOR_ARCHITEW6432 set "PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+"%PS%" -NoProfile -Sta -ExecutionPolicy Bypass -File "%~dp0HintergrundBildWechsler.ps1"
 pause
+endlocal
