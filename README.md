@@ -96,6 +96,10 @@ Verknüpfung über `shell:startup` gelöscht werden.
   solche Vorgabe lässt sich ohne Administratorrechte nicht überschreiben;
   das Entfernen der Richtlinie ist einmalig mit Adminrechten möglich. Das
   Programm selbst benötigt weiterhin keine Adminrechte.
+- Auf Geräten mit einer solchen Vorgabe zeigt das Einstellungsfenster die
+  Option als *durch Richtlinie gesperrt* an und führt sie nicht aus. Das
+  Desktop-Hintergrundbild wird weiterhin normal gewechselt. Bei zentral
+  verwalteten Geräten (z. B. per SCCM) kann die Vorgabe nur die IT ändern.
 - Die Sperrbildschirm-Funktion benötigt die 64-Bit-PowerShell. Die
   Startdateien wählen automatisch die native PowerShell-Version. Wird das
   Skript dennoch in einer 32-Bit-PowerShell gestartet, startet es sich

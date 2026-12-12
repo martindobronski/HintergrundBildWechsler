@@ -123,6 +123,7 @@ $script:uiSubfolders    = $null
 $script:uiNotify        = $null
 $script:uiAutostart     = $null
 $script:uiLockScreen    = $null
+$script:LockScreenPolicyReported = $false
 
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
@@ -645,6 +646,35 @@ function Set-LockScreen {
     }
 }
 
+function Update-LockScreen {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (Test-LockScreenPolicy) {
+        if (-not $script:LockScreenPolicyReported) {
+            $script:LockScreenPolicyReported = $true
+
+            foreach ($detail in @(Get-LockScreenPolicyDetails)) {
+                Write-Log "Sperrbildschirm-Richtlinie: $detail"
+            }
+
+            $message = 'Der Sperrbildschirm wird auf diesem PC durch eine Richtlinie vorgegeben und kann ohne Administratorrechte nicht geändert werden.'
+            Write-Log $message
+            Show-Balloon 'Sperrbildschirm' $message ([System.Windows.Forms.ToolTipIcon]::Warning)
+        }
+        return
+    }
+
+    try {
+        Set-LockScreen -Path $Path
+        Write-Log "Sperrbildschirm gesetzt: $Path"
+    }
+    catch {
+        $message = "Der Sperrbildschirm konnte nicht geändert werden: $($_.Exception.Message)"
+        Write-Log $message
+        Show-Balloon 'Sperrbildschirm' $message ([System.Windows.Forms.ToolTipIcon]::Warning)
+    }
+}
+
 function Update-TrayText {
     if ($null -eq $script:Notify) { return }
 
@@ -695,15 +725,7 @@ function Update-Wallpaper {
         }
 
         if ($script:Config.LockScreen) {
-            try {
-                Set-LockScreen -Path $file.FullName
-                Write-Log "Sperrbildschirm gesetzt: $($file.FullName)"
-            }
-            catch {
-                $lockMessage = "Der Sperrbildschirm konnte nicht geändert werden: $($_.Exception.Message)"
-                Write-Log $lockMessage
-                Show-Balloon 'Sperrbildschirm' $lockMessage ([System.Windows.Forms.ToolTipIcon]::Warning)
-            }
+            Update-LockScreen -Path $file.FullName
         }
     }
     catch {
@@ -785,15 +807,7 @@ function Apply-Settings {
     elseif (-not $oldLockScreen -and [bool]$script:Config.LockScreen -and
             $script:LastWallpaper -and (Test-Path -LiteralPath $script:LastWallpaper -PathType Leaf)) {
         # Beim erstmaligen Aktivieren sofort das zuletzt gesetzte Bild übernehmen.
-        try {
-            Set-LockScreen -Path $script:LastWallpaper
-            Write-Log "Sperrbildschirm gesetzt: $($script:LastWallpaper)"
-        }
-        catch {
-            $message = "Der Sperrbildschirm konnte nicht geändert werden: $($_.Exception.Message)"
-            Write-Log $message
-            Show-Balloon 'Sperrbildschirm' $message ([System.Windows.Forms.ToolTipIcon]::Warning)
-        }
+        Update-LockScreen -Path $script:LastWallpaper
     }
 }
 
@@ -899,10 +913,18 @@ function Show-SettingsDialog {
         $script:uiAutostart.Checked = Test-Autostart
         $form.Controls.Add($script:uiAutostart)
 
+        $lockScreenBlocked = Test-LockScreenPolicy
         $script:uiLockScreen = New-Object System.Windows.Forms.CheckBox
-        $script:uiLockScreen.Text = 'Sperrbildschirm ebenfalls ändern (Modus Bild)'
-        $script:uiLockScreen.SetBounds(20, 270, 450, 22)
-        $script:uiLockScreen.Checked = [bool]$script:Config.LockScreen
+        $script:uiLockScreen.SetBounds(20, 270, 480, 22)
+        if ($lockScreenBlocked) {
+            $script:uiLockScreen.Text = 'Sperrbildschirm ebenfalls ändern (durch Richtlinie gesperrt)'
+            $script:uiLockScreen.Checked = $false
+            $script:uiLockScreen.Enabled = $false
+        }
+        else {
+            $script:uiLockScreen.Text = 'Sperrbildschirm ebenfalls ändern (Modus Bild)'
+            $script:uiLockScreen.Checked = [bool]$script:Config.LockScreen
+        }
         $form.Controls.Add($script:uiLockScreen)
 
         $labelHint = New-Object System.Windows.Forms.Label
