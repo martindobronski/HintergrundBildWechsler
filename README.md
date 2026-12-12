@@ -29,7 +29,7 @@ Intervall.
 | **Bildordner** | Ordner mit den Hintergrundbildern. Über *Durchsuchen…* auswählbar. |
 | **Wechselintervall** | Zeit zwischen zwei Wechseln, in Minuten (1–1440). |
 | **Darstellung** | Wie das Bild auf den Bildschirm passt: Füllen, Anpassen, Strecken, Zentriert, Kacheln oder über alle Monitore. |
-| **Zufällige Reihenfolge** | Ist die Option aus, werden die Bilder alphabetisch der Reihe nach angezeigt. |
+| **Zufällige Reihenfolge** | Ist die Option aus, werden die Bilder alphabetisch der Reihe nach angezeigt. Ist sie an, kommt jedes Bild in zufälliger Reihenfolge genau einmal pro Durchlauf; erst danach beginnt ein neuer Durchlauf. Das zuletzt gezeigte Bild wird am Anfang eines Durchlaufs nicht direkt wiederholt. Neue Bilder werden noch in den laufenden Durchlauf aufgenommen, gelöschte Dateien übersprungen. |
 | **Unterordner einbeziehen** | Durchsucht auch Unterordner des Bildordners. |
 | **Benachrichtigung** | Zeigt beim Wechsel einen kurzen Hinweis am Tray-Symbol. Standardmäßig aus. |
 | **Automatisch mit Windows starten** | Legt eine Verknüpfung im Windows-Autostartordner an. |

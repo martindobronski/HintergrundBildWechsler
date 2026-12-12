@@ -22,14 +22,17 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-# Temporär die LIB-Umgebungsvariable leeren, um Compiler-Warnungen zu verhindern
-if ($env:LIB) {
-    $tempLib = $env:LIB
-    $env:LIB = $null
-}
+# Die LIB-Umgebungsvariable nur während Add-Type ausblenden, damit keine
+# Compiler-Warnungen entstehen. Danach wird der exakte vorherige Zustand
+# wiederhergestellt, auch wenn Add-Type fehlschlägt.
+$hadLib = Test-Path Env:LIB
+$savedLib = $env:LIB
 
-if (-not ('WallpaperNative' -as [type])) {
-    Add-Type -TypeDefinition @'
+try {
+    $env:LIB = $null
+
+    if (-not ('WallpaperNative' -as [type])) {
+        Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
@@ -40,6 +43,11 @@ public static class WallpaperNative
     public static extern bool SystemParametersInfo(uint uAction, uint uParam, string lpvParam, uint fuWinIni);
 }
 '@
+    }
+}
+finally {
+    if ($hadLib) { $env:LIB = $savedLib }
+    else { Remove-Item Env:LIB -ErrorAction SilentlyContinue }
 }
 
 # ---------------------------------------------------------------------------
@@ -73,6 +81,8 @@ $script:Context         = $null
 $script:Mutex           = $null
 $script:LastWallpaper   = $null
 $script:NextIndex       = 0
+$script:ShuffleBag      = $null
+$script:ShuffleRoundFiles = $null
 $script:SettingsOpen    = $false
 $script:SettingsResult  = $null
 $script:SettingsForm    = $null
@@ -300,6 +310,95 @@ function Get-WallpaperFiles {
     )
 }
 
+function Reset-ShuffleBag {
+    $script:ShuffleBag = New-Object System.Collections.ArrayList
+    $script:ShuffleRoundFiles = @{}
+}
+
+function Get-ShuffledList {
+    param([Parameter(Mandatory)][System.Collections.IList]$Items)
+
+    $list = New-Object System.Collections.ArrayList
+    foreach ($item in $Items) { [void]$list.Add($item) }
+
+    # Fisher-Yates-Mischen für eine gleichmäßige Verteilung.
+    for ($i = $list.Count - 1; $i -gt 0; $i--) {
+        $j = Get-Random -Minimum 0 -Maximum ($i + 1)
+        $temp = $list[$i]
+        $list[$i] = $list[$j]
+        $list[$j] = $temp
+    }
+
+    return ,$list
+}
+
+function Get-NextShuffleFile {
+    param([Parameter(Mandatory)][System.IO.FileInfo[]]$Files)
+
+    if ($null -eq $script:ShuffleBag -or $null -eq $script:ShuffleRoundFiles) {
+        Reset-ShuffleBag
+    }
+
+    $bag = $script:ShuffleBag
+    $round = $script:ShuffleRoundFiles
+    $startNewRound = ($round.Count -eq 0)
+
+    if (-not $startNewRound) {
+        # Nachschlagewerk mit dem aktuell vorhandenen Dateibestand.
+        $current = @{}
+        foreach ($item in $Files) { $current[$item.FullName] = $true }
+
+        # Gelöschte Dateien aus Beutel und laufender Runde entfernen.
+        for ($i = $bag.Count - 1; $i -ge 0; $i--) {
+            if (-not $current.ContainsKey([string]$bag[$i].FullName)) { $bag.RemoveAt($i) }
+        }
+        foreach ($path in @($round.Keys)) {
+            if (-not $current.ContainsKey([string]$path)) { $round.Remove($path) }
+        }
+
+        # Neu hinzugekommene Bilder noch in den laufenden Durchlauf aufnehmen.
+        $newFiles = New-Object System.Collections.ArrayList
+        foreach ($item in $Files) {
+            if (-not $round.ContainsKey($item.FullName)) {
+                $round[$item.FullName] = $true
+                [void]$newFiles.Add($item)
+            }
+        }
+        if ($newFiles.Count -gt 0) {
+            [void]$bag.AddRange($newFiles)
+            $bag = Get-ShuffledList -Items $bag
+            $script:ShuffleBag = $bag
+        }
+    }
+
+    # Ist der Beutel leer, beginnt ein neuer Durchlauf.
+    if ($startNewRound -or $bag.Count -eq 0) {
+        $round = @{}
+        foreach ($item in $Files) { $round[$item.FullName] = $true }
+
+        $bag = Get-ShuffledList -Items $Files
+
+        # Den Durchlauf nicht mit dem zuletzt gezeigten Bild beginnen.
+        if ($bag.Count -gt 1 -and $script:LastWallpaper) {
+            if ([string]::Equals([string]$bag[0].FullName, [string]$script:LastWallpaper, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $swapIndex = Get-Random -Minimum 1 -Maximum $bag.Count
+                $temp = $bag[0]
+                $bag[0] = $bag[$swapIndex]
+                $bag[$swapIndex] = $temp
+            }
+        }
+
+        $script:ShuffleBag = $bag
+        $script:ShuffleRoundFiles = $round
+    }
+
+    $file = $bag[0]
+    $bag.RemoveAt(0)
+    $script:ShuffleBag = $bag
+
+    return $file
+}
+
 function Set-Wallpaper {
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -364,12 +463,7 @@ function Update-Wallpaper {
     }
 
     if ($script:Config.Shuffle) {
-        $pool = $files
-        if ($files.Count -gt 1 -and $script:LastWallpaper) {
-            $filtered = @($files | Where-Object { $_.FullName -ne $script:LastWallpaper })
-            if ($filtered.Count -gt 0) { $pool = $filtered }
-        }
-        $file = Get-Random -InputObject $pool
+        $file = Get-NextShuffleFile -Files $files
     }
     else {
         if ($script:NextIndex -ge $files.Count) { $script:NextIndex = 0 }
@@ -433,6 +527,8 @@ function Apply-Settings {
     param([Parameter(Mandatory)][hashtable]$NewConfig)
 
     $oldFolder = $script:Config.Folder
+    $oldIncludeSubfolders = [bool]$script:Config.IncludeSubfolders
+    $oldShuffle = [bool]$script:Config.Shuffle
     $script:Config = $NewConfig
 
     Ensure-WallpaperFolder
@@ -444,6 +540,12 @@ function Apply-Settings {
     catch {
         Write-Log "Autostart konnte nicht geändert werden: $($_.Exception.Message)"
         Show-Balloon 'Autostart' "Der Autostart konnte nicht geändert werden: $($_.Exception.Message)" ([System.Windows.Forms.ToolTipIcon]::Warning)
+    }
+
+    if ($oldFolder -ne $script:Config.Folder -or
+        $oldIncludeSubfolders -ne [bool]$script:Config.IncludeSubfolders -or
+        $oldShuffle -ne [bool]$script:Config.Shuffle) {
+        Reset-ShuffleBag
     }
 
     $script:NextIndex = 0
@@ -535,8 +637,8 @@ function Show-SettingsDialog {
         $form.Controls.Add($script:uiStyle)
 
         $script:uiShuffle = New-Object System.Windows.Forms.CheckBox
-        $script:uiShuffle.Text = 'Bilder in zufälliger Reihenfolge anzeigen'
-        $script:uiShuffle.SetBounds(20, 158, 350, 22)
+        $script:uiShuffle.Text = 'Bilder in zufälliger Reihenfolge anzeigen (jedes Bild einmal pro Durchlauf)'
+        $script:uiShuffle.SetBounds(20, 158, 510, 22)
         $script:uiShuffle.Checked = [bool]$script:Config.Shuffle
         $form.Controls.Add($script:uiShuffle)
 
