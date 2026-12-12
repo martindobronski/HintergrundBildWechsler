@@ -22,6 +22,12 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Temporär die LIB-Umgebungsvariable leeren, um Compiler-Warnungen zu verhindern
+if ($env:LIB) {
+    $tempLib = $env:LIB
+    $env:LIB = $null
+}
+
 if (-not ('WallpaperNative' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
