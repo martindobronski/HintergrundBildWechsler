@@ -90,7 +90,12 @@ Verknüpfung über `shell:startup` gelöscht werden.
   Sperrbildschirm auf *Bild* um. Eine zuvor eingestellte Windows-Show
   (Spotlight) oder Diashow wird dabei für das aktuelle Benutzerkonto
   deaktiviert. Im `wechsler.log` steht, wenn diese Umstellung erfolgt ist.
-  Ist der Sperrbildschirm per Richtlinie vorgegeben, weist das Log darauf hin.
+- Wird im Log eine `Sperrbildschirm-Richtlinie` genannt, ist der
+  Sperrbildschirm geräteweit vorgegeben. Das Log nennt die genaue Quelle
+  (meist `PersonalizationCSP` oder die Richtlinie `LockScreenImage`). Eine
+  solche Vorgabe lässt sich ohne Administratorrechte nicht überschreiben;
+  das Entfernen der Richtlinie ist einmalig mit Adminrechten möglich. Das
+  Programm selbst benötigt weiterhin keine Adminrechte.
 - Die Sperrbildschirm-Funktion benötigt die 64-Bit-PowerShell. Die
   Startdateien wählen automatisch die native PowerShell-Version. Wird das
   Skript dennoch in einer 32-Bit-PowerShell gestartet, startet es sich

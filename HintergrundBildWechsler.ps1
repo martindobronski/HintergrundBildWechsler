@@ -542,21 +542,53 @@ function Set-LockScreenPictureMode {
     return $changed
 }
 
-function Test-LockScreenPolicy {
+function Get-LockScreenPolicyDetails {
+    $details = @()
+    $cspKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
+
     try {
-        $status = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP' -Name 'LockScreenImageStatus' -ErrorAction Stop
-        if ([int]$status -eq 1) { return $true }
+        $status = Get-ItemPropertyValue -LiteralPath $cspKey -Name 'LockScreenImageStatus' -ErrorAction Stop
+        if ([int]$status -eq 1) {
+            $path = $null
+            $url = $null
+
+            try { $path = Get-ItemPropertyValue -LiteralPath $cspKey -Name 'LockScreenImagePath' -ErrorAction Stop } catch { }
+            try { $url = Get-ItemPropertyValue -LiteralPath $cspKey -Name 'LockScreenImageUrl' -ErrorAction Stop } catch { }
+
+            if (-not [string]::IsNullOrWhiteSpace([string]$path) -or
+                -not [string]::IsNullOrWhiteSpace([string]$url)) {
+                $details += "PersonalizationCSP: LockScreenImageStatus=1, Pfad='$path', Url='$url'"
+            }
+            else {
+                $details += 'PersonalizationCSP: LockScreenImageStatus=1, aber kein Bildpfad/URL hinterlegt'
+            }
+        }
     }
     catch {
         # Kein Personalization-CSP vorhanden.
     }
 
-    try {
-        $value = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -Name 'LockScreenImage' -ErrorAction Stop
-        if (-not [string]::IsNullOrWhiteSpace([string]$value)) { return $true }
+    foreach ($key in @(
+            'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization'
+            'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Personalization'
+        )) {
+        try {
+            $value = Get-ItemPropertyValue -LiteralPath $key -Name 'LockScreenImage' -ErrorAction Stop
+            if (-not [string]::IsNullOrWhiteSpace([string]$value)) {
+                $details += "Richtlinie LockScreenImage ($key): '$value'"
+            }
+        }
+        catch {
+            # Keine Richtlinie an diesem Pfad.
+        }
     }
-    catch {
-        # Keine Richtlinie vorhanden.
+
+    return $details
+}
+
+function Test-LockScreenPolicy {
+    foreach ($detail in @(Get-LockScreenPolicyDetails)) {
+        if ($detail -notlike '*kein Bildpfad/URL*') { return $true }
     }
 
     return $false
@@ -567,6 +599,11 @@ function Set-LockScreen {
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "Die Bilddatei `"$Path`" existiert nicht."
+    }
+
+    $policyDetails = @(Get-LockScreenPolicyDetails)
+    foreach ($detail in $policyDetails) {
+        Write-Log "Sperrbildschirm-Richtlinie: $detail"
     }
 
     if (Test-LockScreenPolicy) {
