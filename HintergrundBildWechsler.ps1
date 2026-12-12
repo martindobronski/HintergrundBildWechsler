@@ -500,6 +500,68 @@ function Wait-WinRtAction {
     $task.GetAwaiter().GetResult()
 }
 
+function Set-LockScreenPictureMode {
+    # Windows zeigt den Sperrbildschirm je nach Einstellung als Windows
+    # Spotlight oder als Diashow an. In beiden Fällen wird ein über die API
+    # gesetztes Einzelbild nicht angezeigt. Die folgenden benutzerspezifischen
+    # Werte schalten auf den Modus "Bild" um; dafür sind keine Adminrechte nötig.
+    $contentDeliveryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+    $lockScreenKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lock Screen'
+    $desktopKey = 'HKCU:\Control Panel\Desktop'
+
+    foreach ($key in @($contentDeliveryKey, $lockScreenKey, $desktopKey)) {
+        if (-not (Test-Path -LiteralPath $key)) {
+            New-Item -Path $key -Force | Out-Null
+        }
+    }
+
+    $values = @(
+        @{ Key = $contentDeliveryKey; Name = 'RotatingLockScreenEnabled'; Value = '0'; Type = 'DWord' }
+        @{ Key = $contentDeliveryKey; Name = 'RotatingLockScreenOverlayEnabled'; Value = '0'; Type = 'DWord' }
+        @{ Key = $lockScreenKey; Name = 'SlideshowEnabled'; Value = '0'; Type = 'DWord' }
+        @{ Key = $desktopKey; Name = 'LockScreenAutoLockActive'; Value = '0'; Type = 'String' }
+    )
+
+    $changed = $false
+
+    foreach ($item in $values) {
+        $current = $null
+        try {
+            $current = Get-ItemPropertyValue -LiteralPath $item.Key -Name $item.Name -ErrorAction Stop
+        }
+        catch {
+            # Wert existiert noch nicht.
+        }
+
+        if ($null -eq $current -or [string]$current -ne $item.Value) {
+            New-ItemProperty -LiteralPath $item.Key -Name $item.Name -PropertyType $item.Type -Value $item.Value -Force | Out-Null
+            $changed = $true
+        }
+    }
+
+    return $changed
+}
+
+function Test-LockScreenPolicy {
+    try {
+        $status = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP' -Name 'LockScreenImageStatus' -ErrorAction Stop
+        if ([int]$status -eq 1) { return $true }
+    }
+    catch {
+        # Kein Personalization-CSP vorhanden.
+    }
+
+    try {
+        $value = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -Name 'LockScreenImage' -ErrorAction Stop
+        if (-not [string]::IsNullOrWhiteSpace([string]$value)) { return $true }
+    }
+    catch {
+        # Keine Richtlinie vorhanden.
+    }
+
+    return $false
+}
+
 function Set-LockScreen {
     param([Parameter(Mandatory)][string]$Path)
 
@@ -507,10 +569,23 @@ function Set-LockScreen {
         throw "Die Bilddatei `"$Path`" existiert nicht."
     }
 
+    if (Test-LockScreenPolicy) {
+        Write-Log 'Hinweis: Der Sperrbildschirm wird durch eine Richtlinie vorgegeben. Die Benutzereinstellung kann davon überschrieben werden.'
+    }
+
     # Die Windows-API wird laut Microsoft nicht aus 32-Bit-Konsolenprozessen
     # auf 64-Bit-Systemen unterstützt.
     if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
         throw 'Der Sperrbildschirm kann nur aus der 64-Bit-PowerShell geändert werden.'
+    }
+
+    # Erst auf den Modus "Bild" umschalten, damit weder Windows Spotlight
+    # noch eine Diashow das gesetzte Bild überdecken.
+    if (Set-LockScreenPictureMode) {
+        Write-Log 'Sperrbildschirm-Modus auf "Bild" umgestellt (Spotlight und Diashow deaktiviert).'
+    }
+    else {
+        Write-Log 'Sperrbildschirm-Modus: Bild (Spotlight und Diashow deaktiviert).'
     }
 
     # Windows erkennt das Bild am Dateinamen. Eine eindeutig benannte Kopie
@@ -788,8 +863,8 @@ function Show-SettingsDialog {
         $form.Controls.Add($script:uiAutostart)
 
         $script:uiLockScreen = New-Object System.Windows.Forms.CheckBox
-        $script:uiLockScreen.Text = 'Sperrbildschirm ebenfalls ändern'
-        $script:uiLockScreen.SetBounds(20, 270, 350, 22)
+        $script:uiLockScreen.Text = 'Sperrbildschirm ebenfalls ändern (Modus Bild)'
+        $script:uiLockScreen.SetBounds(20, 270, 450, 22)
         $script:uiLockScreen.Checked = [bool]$script:Config.LockScreen
         $form.Controls.Add($script:uiLockScreen)
 

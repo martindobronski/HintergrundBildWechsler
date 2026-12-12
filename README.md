@@ -31,7 +31,7 @@ Intervall.
 | **Darstellung** | Wie das Bild auf den Bildschirm passt: Füllen, Anpassen, Strecken, Zentriert, Kacheln oder über alle Monitore. |
 | **Zufällige Reihenfolge** | Ist die Option aus, werden die Bilder alphabetisch der Reihe nach angezeigt. Ist sie an, kommt jedes Bild in zufälliger Reihenfolge genau einmal pro Durchlauf; erst danach beginnt ein neuer Durchlauf. Das zuletzt gezeigte Bild wird am Anfang eines Durchlaufs nicht direkt wiederholt. Neue Bilder werden noch in den laufenden Durchlauf aufgenommen, gelöschte Dateien übersprungen. |
 | **Unterordner einbeziehen** | Durchsucht auch Unterordner des Bildordners. |
-| **Sperrbildschirm ebenfalls ändern** | Setzt beim Wechsel zusätzlich den Sperrbildschirm des angemeldeten Benutzers. Benötigt keine Adminrechte und gilt nur für das aktuelle Benutzerkonto. |
+| **Sperrbildschirm ebenfalls ändern (Modus Bild)** | Setzt beim Wechsel zusätzlich den Sperrbildschirm des angemeldeten Benutzers. Dafür wird der Sperrbildschirm auf den Modus *Bild* gestellt; Windows Spotlight und die Sperrbildschirm-Diashow werden für diesen Benutzer deaktiviert. Benötigt keine Adminrechte und gilt nur für das aktuelle Benutzerkonto. |
 | **Benachrichtigung** | Zeigt beim Wechsel einen kurzen Hinweis am Tray-Symbol. Standardmäßig aus. |
 | **Automatisch mit Windows starten** | Legt eine Verknüpfung im Windows-Autostartordner an. |
 
@@ -86,6 +86,11 @@ Verknüpfung über `shell:startup` gelöscht werden.
   sie überschreiben. Für den Sperrbildschirm sind JPG und PNG am
   zuverlässigsten. Beim Deaktivieren bleibt das zuletzt gesetzte
   Sperrbildschirmbild stehen.
+- Damit ein eigenes Bild angezeigt wird, schaltet die Option den
+  Sperrbildschirm auf *Bild* um. Eine zuvor eingestellte Windows-Show
+  (Spotlight) oder Diashow wird dabei für das aktuelle Benutzerkonto
+  deaktiviert. Im `wechsler.log` steht, wenn diese Umstellung erfolgt ist.
+  Ist der Sperrbildschirm per Richtlinie vorgegeben, weist das Log darauf hin.
 - Die Sperrbildschirm-Funktion benötigt die 64-Bit-PowerShell. Die
   Startdateien wählen automatisch die native PowerShell-Version. Wird das
   Skript dennoch in einer 32-Bit-PowerShell gestartet, startet es sich
